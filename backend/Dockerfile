@@ -6,15 +6,25 @@ RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev 
     && rm -rf /var/lib/apt/lists/*
 
 ENV PORT=10000
-ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 
-# The upstream PHP Apache image may use either a literal document root
-# or the APACHE_DOCUMENT_ROOT variable in its virtual-host templates.
-RUN for f in /etc/apache2/sites-available/*.conf /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf; do \
-      sed -ri 's!\$\{APACHE_DOCUMENT_ROOT\}!/var/www/html/public!g; s!/var/www/html!/var/www/html/public!g' "$f"; \
-    done \
-    && sed -ri 's/Listen 80/Listen 10000/' /etc/apache2/ports.conf \
-    && printf '\n<Directory /var/www/html/public>\n    Options FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n' >> /etc/apache2/apache2.conf
+# Write the active Apache virtual host explicitly so the document root
+# cannot silently fall back to /var/www/html.
+RUN printf '%s\n' \
+    '<VirtualHost *:10000>' \
+    '    ServerName localhost' \
+    '    DocumentRoot /var/www/html/public' \
+    '    <Directory /var/www/html/public>' \
+    '        Options FollowSymLinks' \
+    '        AllowOverride All' \
+    '        Require all granted' \
+    '        DirectoryIndex index.php index.html' \
+    '    </Directory>' \
+    '    ErrorLog ${APACHE_LOG_DIR}/error.log' \
+    '    CustomLog ${APACHE_LOG_DIR}/access.log combined' \
+    '</VirtualHost>' \
+    > /etc/apache2/sites-available/000-default.conf \
+    && printf 'Listen 10000\n' > /etc/apache2/ports.conf \
+    && apache2ctl -t
 
 WORKDIR /var/www/html
 COPY . /var/www/html/
