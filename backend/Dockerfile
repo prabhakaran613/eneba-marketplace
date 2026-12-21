@@ -6,16 +6,18 @@ RUN apt-get update && apt-get install -y --no-install-recommends libsqlite3-dev 
     && rm -rf /var/lib/apt/lists/*
 
 ENV PORT=10000
-ENV APACHE_DOCUMENT_ROOT=/var/www/html/public
 
-RUN sed -ri -e 's!/var/www/html!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/sites-available/*.conf \
-    && sed -ri -e 's!/var/www/!${APACHE_DOCUMENT_ROOT}!g' /etc/apache2/apache2.conf /etc/apache2/conf-available/*.conf \
-    && sed -ri 's/Listen 80/Listen 10000/' /etc/apache2/ports.conf
+# Serve the PHP API from the public directory.
+RUN sed -ri 's!/var/www/html!/var/www/html/public!g' /etc/apache2/sites-available/000-default.conf \
+    && sed -ri 's/Listen 80/Listen 10000/' /etc/apache2/ports.conf \
+    && printf '\n<Directory /var/www/html/public>\n    Options FollowSymLinks\n    AllowOverride All\n    Require all granted\n</Directory>\n' >> /etc/apache2/apache2.conf
 
 WORKDIR /var/www/html
 COPY . /var/www/html/
 
-RUN mkdir -p /var/www/html/data && chown -R www-data:www-data /var/www/html/data
+# SQLite database files are stored here; a Render disk should be mounted here.
+RUN mkdir -p /var/www/html/data \
+    && chown -R www-data:www-data /var/www/html/data
 
 EXPOSE 10000
 CMD ["apache2-foreground"]
